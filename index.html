@@ -4249,12 +4249,13 @@
       const share = (v, pct) => Math.round(v * pct / 100);
 
       // Hyra: rows named "Hyra" (any case) or tagged _type=rent
-      const deRentRows = deExpenses.filter(e => e._type === 'rent' || (e.name || '').toLowerCase().includes('hyra'));
+      const isRentExpense = e => e._type === 'rent' || (e.name || '').toLowerCase().includes('hyra');
+      const deRentRows = deExpenses.filter(isRentExpense);
       const deRentA = deRentRows.reduce((s, e) => s + Math.round(e.amount * e.splitA / 100), 0);
       const deRentB = deRentRows.reduce((s, e) => s + Math.round(e.amount * (100 - e.splitA) / 100), 0);
       const deRentTotal = deRentRows.reduce((s, e) => s + e.amount, 0);
-      // Living costs: all other Delad ekonomi expenses
-      const deNonRent = deExpenses.filter(e => e._type !== 'rent');
+      // Living costs: all other Delad ekonomi expenses (excluding rent rows)
+      const deNonRent = deExpenses.filter(e => !isRentExpense(e));
       const deA = deNonRent.reduce((s, e) => s + Math.round(e.amount * e.splitA / 100), 0);
       const deB = deNonRent.reduce((s, e) => s + Math.round(e.amount * (100 - e.splitA) / 100), 0);
       const deTotal = deNonRent.reduce((s, e) => s + e.amount, 0);
@@ -4381,7 +4382,7 @@
           </div>
           <div>
             ${(salAraw + salBraw) > 0 ? listRow('💼', 'rgba(22,163,74,0.10)', 'Kombinerad nettolön / mån', '', salAraw + salBraw, 'var(--accent)') : ''}
-            ${listRow('✅', 'rgba(22,163,74,0.12)', 'Kvar efter alla utgifter', 'hushållet', salAraw + salBraw + netDivMonthly - totalMth - extraAmortA - extraAmortB - deRentTotal - deA - deB, (salAraw + salBraw + netDivMonthly - totalMth - extraAmortA - extraAmortB - deRentTotal - deA - deB) >= 0 ? 'var(--accent)' : 'var(--red)')}
+            ${listRow('✅', 'rgba(22,163,74,0.12)', 'Kvar efter alla utgifter', 'hushållet', salAraw + salBraw + netDivMonthly - totalMth - extraAmortA - extraAmortB - deRentTotal - deTotal, (salAraw + salBraw + netDivMonthly - totalMth - extraAmortA - extraAmortB - deRentTotal - deTotal) >= 0 ? 'var(--accent)' : 'var(--red)')}
             ${ltvSplitRows}
           </div>
         </div>
