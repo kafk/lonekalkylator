@@ -27,6 +27,7 @@
   let _sqliteSyncTimer = null;
   let _gistPushTimer = null;
   let _gistBusy = false;
+  let _gistState = '';
   let sqliteByteSize = 0;
   let sqliteLastSaved = null;
   let localUpdatedAt = null;
@@ -171,21 +172,29 @@
 
   // ── UI STATUS HELPERS ──
   function setDbStatusUI(state, text) {
-    ['dbStatusDot', 'dbModalDot'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.className = 'db-dot ' + state;
-    });
+    const modalDot = document.getElementById('dbModalDot');
+    if (modalDot) modalDot.className = 'db-dot ' + state;
     const statusText = document.getElementById('dbModalStatusText');
     if (statusText && text) statusText.textContent = text;
 
     const cfg = getGistCfg();
+    const navDot = document.getElementById('dbStatusDot');
     const navLabel = document.getElementById('dbNavLabel');
-    if (navLabel) {
-      if (_gistBusy) navLabel.textContent = 'Synkar…';
-      else if (cfg.token && cfg.gistId && state === 'ready') navLabel.textContent = 'Synkad';
-      else if (state === 'ready') navLabel.textContent = 'SQLite';
-      else if (state === 'loading') navLabel.textContent = 'SQLite…';
-      else navLabel.textContent = 'Offline';
+    if (navDot || navLabel) {
+      let dotState = '';
+      let label = 'Synk';
+      if (_gistBusy || _gistState === 'loading') {
+        dotState = 'loading';
+        label = 'Synkar…';
+      } else if (_gistState === 'error') {
+        dotState = 'error';
+        label = 'Synkfel';
+      } else if (cfg.token && cfg.gistId && _gistState === 'ready') {
+        dotState = 'ready';
+        label = 'Synkad';
+      }
+      if (navDot) navDot.className = dotState ? ('db-dot ' + dotState) : 'db-dot';
+      if (navLabel) navLabel.textContent = label;
     }
 
     const metaEl = document.getElementById('dbModalMeta');
@@ -197,10 +206,11 @@
   }
 
   function setGistStatusUI(state, text) {
+    _gistState = state || '';
     const dot = document.getElementById('gistStatusDot');
     const lbl = document.getElementById('gistStatusText');
     const link = document.getElementById('gistOpenLink');
-    if (dot) dot.className = 'db-dot ' + state;
+    if (dot) dot.className = state ? ('db-dot ' + state) : 'db-dot';
     if (lbl && text) lbl.textContent = text;
     const cfg = getGistCfg();
     if (link) {
@@ -962,7 +972,7 @@
   }
 
   function disconnectGistSync() {
-    if (!confirm('Koppla bort GitHub Gist-synk på denna enhet? Din data ligger kvar både lokalt i SQLite och i din Gist.')) return;
+    if (!confirm('Koppla bort GitHub Gist-synk på denna enhet? Din data ligger kvar lokalt och i din Gist.')) return;
     clearTimeout(_gistPushTimer);
     localStorage.removeItem(GIST_CFG_KEY);
     const tEl = document.getElementById('gistTokenInput');
@@ -971,7 +981,7 @@
     if (iEl) iEl.value = '';
     const fl = document.getElementById('gistFilesList');
     if (fl) fl.innerHTML = '';
-    setGistStatusUI('', 'Ej kopplad (endast lokal SQLite)');
+    setGistStatusUI('', 'Ej kopplad');
     showGistFeedback('Molnsynk bortkopplad på denna enhet.', 'ok');
   }
 
@@ -1007,7 +1017,7 @@
   async function syncOnStartupIfConfigured() {
     const cfg = getGistCfg();
     if (!cfg.token || !cfg.gistId) {
-      setGistStatusUI('', 'Ej kopplad (endast lokal SQLite)');
+      setGistStatusUI('', 'Ej kopplad');
       return;
     }
     try {
@@ -1035,7 +1045,7 @@
       }
     } catch (err) {
       console.warn('Startup Gist check failed:', err);
-      setGistStatusUI('error', 'Offline / ej nåbar (använder lokal SQLite)');
+      setGistStatusUI('error', 'Offline / ej nåbar (använder lokal lagring)');
     }
   }
 

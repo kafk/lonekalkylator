@@ -1678,9 +1678,9 @@
       <button class="nav-tab" onclick="showPage('manad')">Räntor</button>
       <button class="nav-tab" onclick="showPage('delad')">Delad ekonomi</button>
       <button class="nav-tab" onclick="showPage('faktura')">Fakturor</button>
-      <button class="nav-db-btn" id="dbNavBtn" onclick="openDbModal()" title="Hantera lokal SQLite-databas (.sqlite) & molnsynk">
-        <span class="db-dot loading" id="dbStatusDot"></span>
-        <span id="dbNavLabel">SQLite</span>
+      <button class="nav-db-btn" id="dbNavBtn" onclick="openDbModal()" title="Molnsynk mellan datorer &amp; webbläsare">
+        <span class="db-dot" id="dbStatusDot"></span>
+        <span id="dbNavLabel">Synk</span>
       </button>
     </div>
   </nav>
@@ -2494,7 +2494,7 @@
   <div class="db-modal-backdrop" id="dbModal" onclick="if(event.target===this)closeDbModal()">
     <div class="db-modal" role="dialog" aria-modal="true" aria-labelledby="dbModalTitle">
       <div class="db-modal-header">
-        <h2 id="dbModalTitle">Databas &amp; Molnsynk</h2>
+        <h2 id="dbModalTitle">Molnsynk</h2>
         <button class="db-modal-close" onclick="closeDbModal()" aria-label="Stäng">×</button>
       </div>
       <div class="db-modal-body">
@@ -2510,7 +2510,7 @@
           <div class="db-status-bar">
             <div class="db-status-left">
               <span class="db-dot" id="gistStatusDot"></span>
-              <span id="gistStatusText">Ej kopplad (endast lokal SQLite)</span>
+              <span id="gistStatusText">Ej kopplad</span>
             </div>
             <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer;">
               <input type="checkbox" id="gistAutoSync" checked onchange="toggleGistAutoSync(this.checked)"
@@ -2555,53 +2555,6 @@
               <li>Se till att bara rutan <strong>gist</strong> är ikryssad och klicka <strong>Generate token</strong>.</li>
               <li>Klistra in token ovan och klicka <strong>Koppla &amp; synka</strong>. På en ny dator/mobil klistrar du bara in samma token — Gisten hittas automatiskt!</li>
             </ol>
-          </details>
-        </div>
-
-        <!-- 2. LOKAL SQLITE (INDEXEDDB + .SQLITE-FIL) -->
-        <div class="db-section">
-          <div class="db-section-title">
-            <span>Lokal SQLite-databas (IndexedDB)</span>
-            <span class="db-status-meta" id="dbModalMeta">—</span>
-          </div>
-
-          <div class="db-status-bar">
-            <div class="db-status-left">
-              <span class="db-dot loading" id="dbModalDot"></span>
-              <span id="dbModalStatusText">Initierar SQLite...</span>
-            </div>
-          </div>
-
-          <div class="db-stats-grid" id="dbStatsGrid"></div>
-
-          <div class="db-actions">
-            <button type="button" class="db-btn primary" onclick="exportSqliteFile()">↓ Exportera .sqlite</button>
-            <label class="db-btn" style="cursor:pointer;">
-              ↑ Importera .sqlite
-              <input type="file" id="dbImportInput" accept=".sqlite,.sqlite3,.db" style="display:none"
-                onchange="importSqliteFile(this.files[0]); this.value='';">
-            </label>
-            <button type="button" class="db-btn danger" onclick="resetSqliteDb()">Återställ</button>
-          </div>
-
-          <div id="dbFeedback" class="db-feedback"></div>
-
-          <details class="db-sql-details">
-            <summary>SQL-konsol (avancerat)</summary>
-            <div class="db-sql-presets">
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT name FROM sqlite_master WHERE type=\'table\' ORDER BY name;')">Tabeller</button>
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT * FROM settings ORDER BY key;')">settings</button>
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT * FROM loans;')">loans</button>
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT * FROM bank_rates ORDER BY sort_order;')">bank_rates</button>
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT * FROM shared_expenses ORDER BY sort_order;')">shared_expenses</button>
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT * FROM analys_years ORDER BY year DESC;')">analys_years</button>
-              <button type="button" class="db-preset-chip" onclick="setSqlPreset('SELECT * FROM invoices ORDER BY date DESC;')">invoices</button>
-            </div>
-            <textarea id="dbSqlInput" class="db-sql-input" spellcheck="false">SELECT * FROM loans;</textarea>
-            <div style="display:flex;justify-content:flex-end;margin-top:8px;">
-              <button type="button" class="db-btn primary" style="padding:6px 14px;font-size:12px;" onclick="runCustomSql()">Kör SQL</button>
-            </div>
-            <div id="dbSqlOutput" class="db-sql-output"></div>
           </details>
         </div>
 
