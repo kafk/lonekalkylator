@@ -32,6 +32,19 @@
   let sqliteLastSaved = null;
   let localUpdatedAt = null;
 
+  // ── POSTGRES CLOUD SYNC STATE ──
+  let _pgAvailable = false;
+  let _pgAuth = false;
+  let _pgAuthConfigured = false;
+  let _pgDbConfigured = false;
+  let _pgBusy = false;
+  let _pgDirty = false;
+  let _pgState = '';
+  let _pgLastRevision = 0;
+  let _pgPushTimer = null;
+  let _pgPollTimer = null;
+  let _pgLastPullCheck = 0;
+
   const SQLITE_SCHEMA = `
     CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY,
@@ -183,7 +196,21 @@
     if (navDot || navLabel) {
       let dotState = '';
       let label = 'Synk';
-      if (_gistBusy || _gistState === 'loading') {
+      if (_pgAvailable) {
+        if (_pgBusy || _pgState === 'loading') {
+          dotState = 'loading';
+          label = 'Synkar…';
+        } else if (_pgState === 'error') {
+          dotState = 'error';
+          label = 'Synkfel';
+        } else if (!_pgAuth) {
+          dotState = 'loading';
+          label = 'Logga in';
+        } else if (_pgState === 'ready') {
+          dotState = 'ready';
+          label = 'Synkad';
+        }
+      } else if (_gistBusy || _gistState === 'loading') {
         dotState = 'loading';
         label = 'Synkar…';
       } else if (_gistState === 'error') {
@@ -236,6 +263,37 @@
     if (!el) return;
     el.textContent = msg;
     el.className = 'db-feedback ' + (kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : 'ok');
+  }
+
+  function showPgFeedback(msg, kind) {
+    const el = document.getElementById('pgFeedback');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'db-feedback ' + (kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : 'ok');
+  }
+
+  function setPgStatusUI(state, text) {
+    _pgState = state || '';
+    const dot = document.getElementById('pgStatusDot');
+    const lbl = document.getElementById('pgStatusText');
+    const revEl = document.getElementById('pgRevMeta');
+    const badge = document.getElementById('pgAutoBadge');
+    const loginBox = document.getElementById('pgLoginBox');
+    const connActions = document.getElementById('pgConnectedActions');
+    const pgSection = document.getElementById('pgSection');
+    const gistDetails = document.getElementById('gistFallbackDetails');
+
+    if (pgSection) pgSection.style.display = _pgAvailable ? '' : 'none';
+    if (gistDetails && !_pgAvailable) gistDetails.open = true;
+
+    if (dot) dot.className = state ? ('db-dot ' + state) : 'db-dot';
+    if (lbl && text) lbl.textContent = text;
+    if (revEl) revEl.textContent = _pgLastRevision > 0 ? ('rev ' + _pgLastRevision) : '';
+    if (badge) badge.style.display = (_pgAvailable && _pgAuth && _pgDbConfigured) ? 'inline' : 'none';
+    if (loginBox) loginBox.style.display = (_pgAvailable && !_pgAuth && _pgAuthConfigured) ? 'flex' : 'none';
+    if (connActions) connActions.style.display = (_pgAvailable && _pgAuth) ? 'flex' : 'none';
+
+    setDbStatusUI(sqliteReady ? 'ready' : 'loading');
   }
 
   // ── APP STATE <-> SPLIT MODULE OBJECTS ──
@@ -690,6 +748,12 @@
     if (sqliteReady) {
       _sqliteSyncTimer = setTimeout(() => { persistSqliteNow(); }, 250);
     }
+    if (_pgAvailable && _pgAuth && _pgDbConfigured) {
+      _pgDirty = true;
+      clearTimeout(_pgPushTimer);
+      _pgPushTimer = setTimeout(() => { pushToPostgres(true); }, 800);
+      return;
+    }
     const cfg = getGistCfg();
     if (cfg.token && cfg.gistId && cfg.autoSync) {
       clearTimeout(_gistPushTimer);
@@ -708,9 +772,231 @@
     setDbStatusUI('ready', 'SQLite aktiv (IndexedDB)');
   }
 
+  // ── POSTGRES AUTOMATIC CLOUD SYNC ──
+  async function pgFetch(url, options) {
+    const opts = Object.assign({ method: 'GET', credentials: 'same-origin', cache: 'no-store' }, options || {});
+    const res = await fetch(url, opts);
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  }
+
+  async function pushToPostgres(isAuto, keepalive) {
+    if (!_pgAvailable || !_pgAuth || !_pgDbConfigured) return false;
+    if (_pgBusy && !keepalive) {
+      _pgDirty = true;
+      return false;
+    }
+
+    const modules = collectSplitModules();
+    if (keepalive) {
+      _pgDirty = false;
+      clearTimeout(_pgPushTimer);
+      _pgPushTimer = null;
+      try {
+        fetch('/api/state', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ modules })
+        }).catch(() => { });
+      } catch (e) { }
+      return true;
+    }
+
+    _pgBusy = true;
+    _pgDirty = false;
+    clearTimeout(_pgPushTimer);
+    _pgPushTimer = null;
+    setPgStatusUI('loading', 'Sparar till Postgres…');
+
+    try {
+      const { res, data } = await pgFetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modules })
+      });
+
+      if (res.status === 401) {
+        _pgAuth = false;
+        _pgBusy = false;
+        setPgStatusUI('loading', 'Session utgången — logga in igen');
+        return false;
+      }
+      if (!res.ok) {
+        throw new Error(data.error || ('HTTP ' + res.status));
+      }
+
+      const ts = data.updatedAt || new Date().toISOString();
+      _pgLastRevision = Number(data.revision) || (_pgLastRevision + 1);
+      if (sqliteReady) await persistSqliteNow(ts);
+
+      const tStr = new Date(ts).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      _pgBusy = false;
+      setPgStatusUI('ready', 'Synkad med Postgres · ' + tStr);
+      if (!isAuto) showPgFeedback('Sparade all data till Postgres (rev ' + _pgLastRevision + ').', 'ok');
+
+      // If another edit happened while this push was in flight, push again immediately
+      if (_pgDirty) {
+        _pgPushTimer = setTimeout(() => { pushToPostgres(true); }, 300);
+      }
+      return true;
+    } catch (err) {
+      console.error('Postgres push failed:', err);
+      _pgBusy = false;
+      setPgStatusUI('error', 'Synkfel: ' + err.message);
+      if (!isAuto) showPgFeedback('Kunde inte spara: ' + err.message, 'err');
+      return false;
+    }
+  }
+
+  async function pullFromPostgres(silent, isStartup) {
+    if (!_pgAvailable || !_pgAuth || !_pgDbConfigured) return false;
+    if (_pgBusy) return false;
+    // Never overwrite pending local edits during background polls
+    if (silent && !isStartup && (_pgDirty || _pgPushTimer)) return false;
+
+    _pgBusy = true;
+    _pgLastPullCheck = Date.now();
+    if (!silent) setPgStatusUI('loading', 'Hämtar från Postgres…');
+
+    try {
+      const { res, data } = await pgFetch('/api/state');
+      if (res.status === 401) {
+        _pgAuth = false;
+        _pgBusy = false;
+        setPgStatusUI('loading', 'Logga in för automatisk synk');
+        return false;
+      }
+      if (!res.ok) {
+        throw new Error(data.error || ('HTTP ' + res.status));
+      }
+
+      if (!data.exists || !data.modules) {
+        _pgBusy = false;
+        // Cloud DB is empty — seed it automatically with current local data
+        return await pushToPostgres(true);
+      }
+
+      const remoteRev = Number(data.revision) || 1;
+      const remoteTs = data.updatedAt || new Date().toISOString();
+      const tStr = new Date(remoteTs).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      const shouldApply = !silent || isStartup || remoteRev > _pgLastRevision;
+      if (shouldApply) {
+        applySplitModulesToApp(data.modules);
+        _pgLastRevision = remoteRev;
+        if (sqliteReady) await persistSqliteNow(remoteTs);
+      }
+
+      _pgBusy = false;
+      setPgStatusUI('ready', 'Synkad med Postgres · ' + tStr);
+      if (!silent) showPgFeedback('Hämtade senaste data från Postgres (rev ' + remoteRev + ').', 'ok');
+      return true;
+    } catch (err) {
+      console.error('Postgres pull failed:', err);
+      _pgBusy = false;
+      setPgStatusUI('error', 'Offline / ej nåbar: ' + err.message);
+      if (!silent) showPgFeedback('Kunde inte hämta: ' + err.message, 'err');
+      return false;
+    }
+  }
+
+  function startPostgresAutoPoll() {
+    clearInterval(_pgPollTimer);
+    _pgPollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && _pgAvailable && _pgAuth && _pgDbConfigured && !_pgBusy && !_pgDirty && !_pgPushTimer) {
+        pullFromPostgres(true, false);
+      }
+    }, 30000);
+  }
+
+  async function loginPostgres() {
+    const inp = document.getElementById('pgPasswordInput');
+    const password = inp ? inp.value : '';
+    if (!password) {
+      showPgFeedback('Ange ditt lösenord först.', 'err');
+      return;
+    }
+    setPgStatusUI('loading', 'Loggar in…');
+    try {
+      const { res, data } = await pgFetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      if (!res.ok) {
+        setPgStatusUI('error', data.error || 'Fel lösenord');
+        showPgFeedback(data.error || 'Fel lösenord.', 'err');
+        return;
+      }
+      if (inp) inp.value = '';
+      _pgAuth = true;
+      showPgFeedback('Inloggad! Hämtar din data från Postgres…', 'ok');
+      await pullFromPostgres(false, true);
+      startPostgresAutoPoll();
+    } catch (err) {
+      setPgStatusUI('error', 'Kunde inte logga in');
+      showPgFeedback('Inloggningsfel: ' + err.message, 'err');
+    }
+  }
+
+  async function logoutPostgres() {
+    clearTimeout(_pgPushTimer);
+    clearInterval(_pgPollTimer);
+    _pgPushTimer = null;
+    _pgDirty = false;
+    try {
+      await pgFetch('/api/auth', { method: 'DELETE' });
+    } catch (e) { }
+    _pgAuth = false;
+    _pgLastRevision = 0;
+    setPgStatusUI('loading', 'Utloggad — logga in för att synka');
+    showPgFeedback('Utloggad på denna enhet. Din data ligger kvar i Postgres.', 'ok');
+  }
+
+  async function initPostgresSyncIfAvailable() {
+    try {
+      const res = await fetch('/api/auth', { credentials: 'same-origin', cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        _pgAvailable = false;
+        setPgStatusUI('', 'Inte tillgänglig på statisk sida');
+        return false;
+      }
+      const info = await res.json();
+      _pgAvailable = true;
+      _pgAuth = !!info.authenticated;
+      _pgAuthConfigured = !!info.authConfigured;
+      _pgDbConfigured = !!info.dbConfigured;
+
+      if (!_pgAuthConfigured) {
+        setPgStatusUI('error', 'APP_PASSWORD saknas i Vercel-inställningar');
+        return true;
+      }
+      if (!_pgDbConfigured) {
+        setPgStatusUI('error', 'DATABASE_URL saknas — koppla Neon Postgres i Vercel');
+        return true;
+      }
+      if (!_pgAuth) {
+        setPgStatusUI('loading', 'Logga in för automatisk synk');
+        return true;
+      }
+
+      await pullFromPostgres(true, true);
+      startPostgresAutoPoll();
+      return true;
+    } catch (e) {
+      _pgAvailable = false;
+      setPgStatusUI('', 'Ej tillgänglig');
+      return false;
+    }
+  }
+
   // ── GITHUB GIST MULTI-FILE SYNC (SEPARATA FILER + BACKUP-SNAPSHOT) ──
   async function gistApiFetch(url, token, options) {
-    const opts = Object.assign({ method: 'GET' }, options || {});
+    const opts = Object.assign({ method: 'GET', cache: 'no-store' }, options || {});
     opts.headers = Object.assign({
       'Accept': 'application/vnd.github+json',
       'Authorization': 'Bearer ' + token.trim()
@@ -1058,7 +1344,8 @@
   async function initSqliteStore() {
     if (typeof initSqlJs !== 'function') {
       setDbStatusUI('error', 'SQLite offline (använder localStorage)');
-      syncOnStartupIfConfigured();
+      const pgHandled = await initPostgresSyncIfAvailable();
+      if (!pgHandled) await syncOnStartupIfConfigured();
       return;
     }
     try {
@@ -1075,13 +1362,21 @@
         sqliteDb = new SQLModule.Database();
         ensureDbMigrations(sqliteDb);
         sqliteReady = true;
-        await persistSqliteNow();
+        // Keep localUpdatedAt null until cloud sync completes so empty IDB doesn't look newer than cloud
+        writeAppStateToSqlite(sqliteDb, '1970-01-01T00:00:00.000Z');
+        localUpdatedAt = null;
+        const bytes = sqliteDb.export();
+        sqliteByteSize = bytes.byteLength;
+        await idbSaveDbBytes(bytes);
       }
     } catch (err) {
       console.error('Failed to init SQLite:', err);
       setDbStatusUI('error', 'SQLite kunde inte laddas (använder localStorage)');
     }
-    await syncOnStartupIfConfigured();
+    const pgHandled = await initPostgresSyncIfAvailable();
+    if (!pgHandled) {
+      await syncOnStartupIfConfigured();
+    }
   }
 
   // ── MODAL, EXPORT, IMPORT, RESET, SQL CONSOLE ──
@@ -1111,7 +1406,7 @@
   function openDbModal() {
     const modal = document.getElementById('dbModal');
     if (!modal) return;
-    ['dbFeedback', 'gistFeedback'].forEach(id => {
+    ['dbFeedback', 'gistFeedback', 'pgFeedback'].forEach(id => {
       const fb = document.getElementById(id);
       if (fb) fb.className = 'db-feedback';
     });
@@ -1124,10 +1419,12 @@
     if (aEl) aEl.checked = cfg.autoSync !== false;
 
     if (sqliteReady) {
-      flushSqliteSync();
       renderDbStats();
     }
     modal.classList.add('open');
+    if (_pgAvailable && !_pgAuth && _pgAuthConfigured) {
+      setTimeout(() => document.getElementById('pgPasswordInput')?.focus(), 50);
+    }
   }
 
   function closeDbModal() {
@@ -1286,9 +1583,36 @@
     if (e.key === 'Escape') closeDbModal();
   });
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (_pgAvailable && _pgAuth && _pgDbConfigured && (_pgDirty || _pgPushTimer)) {
+        pushToPostgres(true, true);
+      }
+    } else if (document.visibilityState === 'visible') {
+      if (_pgAvailable && _pgAuth && _pgDbConfigured && Date.now() - _pgLastPullCheck > 5000) {
+        pullFromPostgres(true, false);
+      }
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    if (_pgAvailable && _pgAuth && _pgDbConfigured && Date.now() - _pgLastPullCheck > 5000) {
+      pullFromPostgres(true, false);
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (_pgAvailable && _pgAuth && _pgDbConfigured && (_pgDirty || _pgPushTimer)) {
+      pushToPostgres(true, true);
+    }
+  });
+
   window.addEventListener('beforeunload', () => {
     if (sqliteReady && sqliteDb && _sqliteSyncTimer) {
       try { flushSqliteSync(); } catch (e) { }
+    }
+    if (_pgAvailable && _pgAuth && _pgDbConfigured && (_pgDirty || _pgPushTimer)) {
+      pushToPostgres(true, true);
     }
   });
 
@@ -1311,4 +1635,8 @@
   window.pushToGist = pushToGist;
   window.pullFromGist = pullFromGist;
   window.toggleGistAutoSync = toggleGistAutoSync;
+  window.loginPostgres = loginPostgres;
+  window.logoutPostgres = logoutPostgres;
+  window.pushToPostgres = pushToPostgres;
+  window.pullFromPostgres = pullFromPostgres;
 })();

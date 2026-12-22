@@ -2499,64 +2499,105 @@
       </div>
       <div class="db-modal-body">
 
-        <!-- 1. MOLNSYNK (PRIVAT GITHUB GIST — UPPDELADE FILER) -->
-        <div class="db-section">
+        <!-- 1. AUTOMATISK MOLNSYNK (POSTGRES) -->
+        <div class="db-section" id="pgSection">
           <div class="db-section-title">
-            <span>Molnsynk — Privat GitHub Gist</span>
-            <a id="gistOpenLink" href="#" target="_blank" rel="noopener"
-              style="display:none;font-size:11px;font-weight:600;color:var(--accent2);text-decoration:none;text-transform:none;letter-spacing:0;">Öppna på GitHub →</a>
+            <span>Automatisk molnsynk — Postgres</span>
+            <span id="pgRevMeta" style="font-size:11px;font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0;font-family:'DM Mono',monospace;"></span>
           </div>
 
           <div class="db-status-bar">
             <div class="db-status-left">
-              <span class="db-dot" id="gistStatusDot"></span>
-              <span id="gistStatusText">Ej kopplad</span>
+              <span class="db-dot" id="pgStatusDot"></span>
+              <span id="pgStatusText">Kontrollerar anslutning…</span>
             </div>
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer;">
-              <input type="checkbox" id="gistAutoSync" checked onchange="toggleGistAutoSync(this.checked)"
-                style="accent-color:var(--accent2);cursor:pointer;">
-              Auto-synka
-            </label>
+            <span id="pgAutoBadge" style="font-size:11px;color:var(--accent);font-weight:600;display:none;">Auto-synk aktiv</span>
           </div>
 
-          <p style="font-size:12px;color:var(--muted);line-height:1.5;">
-            Kom åt all data på dator &amp; mobil, helt privat. Datan delas upp i <strong>6 separata filer</strong>
-            (<code style="font-family:'DM Mono',monospace;">kalkyl</code>, <code style="font-family:'DM Mono',monospace;">lan_summering</code>,
-            <code style="font-family:'DM Mono',monospace;">bank_rates</code>, <code style="font-family:'DM Mono',monospace;">delad_ekonomi</code>,
-            <code style="font-family:'DM Mono',monospace;">analys_years</code>, <code style="font-family:'DM Mono',monospace;">fakturor</code>)
-            plus en separat <code style="font-family:'DM Mono',monospace;">backup_snapshot.json</code> — om en fil blir korrupt fungerar resten och återställs automatiskt.
+          <p id="pgHelpText" style="font-size:12px;color:var(--muted);line-height:1.5;">
+            All data sparas automatiskt till din privata Postgres-databas och synkas mellan dator och mobil utan tokens.
           </p>
 
-          <div class="db-field-grid">
-            <div class="db-field">
-              <label for="gistTokenInput">GitHub-token (sparas bara i din browser)</label>
-              <input type="password" id="gistTokenInput" placeholder="ghp_… eller github_pat_…" autocomplete="off">
+          <form id="pgLoginBox" onsubmit="event.preventDefault(); loginPostgres();" style="display:none;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="db-field" style="flex:1;min-width:180px;">
+              <label for="pgPasswordInput">Lösenord</label>
+              <input type="password" id="pgPasswordInput" placeholder="Ange ditt lösenord" autocomplete="current-password">
             </div>
-            <div class="db-field">
-              <label for="gistIdInput">Gist ID (valfritt — hittas/skapas automatiskt)</label>
-              <input type="text" id="gistIdInput" placeholder="Lämna tomt för auto" autocomplete="off">
-            </div>
+            <button type="submit" class="db-btn primary">Logga in</button>
+          </form>
+
+          <div class="db-actions" id="pgConnectedActions" style="display:none;">
+            <button type="button" class="db-btn primary" onclick="pullFromPostgres(false)">↓ Hämta nu</button>
+            <button type="button" class="db-btn" onclick="pushToPostgres(false)">↑ Spara nu</button>
+            <button type="button" class="db-btn danger" onclick="logoutPostgres()">Logga ut</button>
           </div>
 
-          <div class="db-actions">
-            <button type="button" class="db-btn primary" onclick="connectGistSync()">Koppla &amp; synka</button>
-            <button type="button" class="db-btn" onclick="pullFromGist(false)">↓ Hämta</button>
-            <button type="button" class="db-btn" onclick="pushToGist(false)">↑ Spara</button>
-            <button type="button" class="db-btn danger" onclick="disconnectGistSync()">Koppla bort</button>
-          </div>
-
-          <div id="gistFeedback" class="db-feedback"></div>
-          <div id="gistFilesList"></div>
-
-          <details style="font-size:12px;color:var(--muted);">
-            <summary style="cursor:pointer;font-weight:600;user-select:none;">Hur skapar jag en GitHub-token? (30 sek)</summary>
-            <ol style="margin:8px 0 0 18px;line-height:1.6;">
-              <li>Gå till <a href="https://github.com/settings/tokens/new?description=Lonekalkylator&scopes=gist" target="_blank" rel="noopener" style="color:var(--accent2);">github.com/settings/tokens/new (gist) →</a></li>
-              <li>Se till att bara rutan <strong>gist</strong> är ikryssad och klicka <strong>Generate token</strong>.</li>
-              <li>Klistra in token ovan och klicka <strong>Koppla &amp; synka</strong>. På en ny dator/mobil klistrar du bara in samma token — Gisten hittas automatiskt!</li>
-            </ol>
-          </details>
+          <div id="pgFeedback" class="db-feedback"></div>
         </div>
+
+        <!-- 2. ALTERNATIV: PRIVAT GITHUB GIST -->
+        <details id="gistFallbackDetails" style="margin-top:4px;">
+          <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--muted);user-select:none;padding:6px 0;">
+            Alternativ: GitHub Gist-synk (för GitHub Pages)
+          </summary>
+          <div class="db-section" style="margin-top:8px;">
+            <div class="db-section-title">
+              <span>Molnsynk — Privat GitHub Gist</span>
+              <a id="gistOpenLink" href="#" target="_blank" rel="noopener"
+                style="display:none;font-size:11px;font-weight:600;color:var(--accent2);text-decoration:none;text-transform:none;letter-spacing:0;">Öppna på GitHub →</a>
+            </div>
+
+            <div class="db-status-bar">
+              <div class="db-status-left">
+                <span class="db-dot" id="gistStatusDot"></span>
+                <span id="gistStatusText">Ej kopplad</span>
+              </div>
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer;">
+                <input type="checkbox" id="gistAutoSync" checked onchange="toggleGistAutoSync(this.checked)"
+                  style="accent-color:var(--accent2);cursor:pointer;">
+                Auto-synka
+              </label>
+            </div>
+
+            <p style="font-size:12px;color:var(--muted);line-height:1.5;">
+              Kom åt all data på dator &amp; mobil, helt privat. Datan delas upp i <strong>6 separata filer</strong>
+              (<code style="font-family:'DM Mono',monospace;">kalkyl</code>, <code style="font-family:'DM Mono',monospace;">lan_summering</code>,
+              <code style="font-family:'DM Mono',monospace;">bank_rates</code>, <code style="font-family:'DM Mono',monospace;">delad_ekonomi</code>,
+              <code style="font-family:'DM Mono',monospace;">analys_years</code>, <code style="font-family:'DM Mono',monospace;">fakturor</code>)
+              plus en separat <code style="font-family:'DM Mono',monospace;">backup_snapshot.json</code> — om en fil blir korrupt fungerar resten och återställs automatiskt.
+            </p>
+
+            <div class="db-field-grid">
+              <div class="db-field">
+                <label for="gistTokenInput">GitHub-token (sparas bara i din browser)</label>
+                <input type="password" id="gistTokenInput" placeholder="ghp_… eller github_pat_…" autocomplete="off">
+              </div>
+              <div class="db-field">
+                <label for="gistIdInput">Gist ID (valfritt — hittas/skapas automatiskt)</label>
+                <input type="text" id="gistIdInput" placeholder="Lämna tomt för auto" autocomplete="off">
+              </div>
+            </div>
+
+            <div class="db-actions">
+              <button type="button" class="db-btn primary" onclick="connectGistSync()">Koppla &amp; synka</button>
+              <button type="button" class="db-btn" onclick="pullFromGist(false)">↓ Hämta</button>
+              <button type="button" class="db-btn" onclick="pushToGist(false)">↑ Spara</button>
+              <button type="button" class="db-btn danger" onclick="disconnectGistSync()">Koppla bort</button>
+            </div>
+
+            <div id="gistFeedback" class="db-feedback"></div>
+            <div id="gistFilesList"></div>
+
+            <details style="font-size:12px;color:var(--muted);">
+              <summary style="cursor:pointer;font-weight:600;user-select:none;">Hur skapar jag en GitHub-token? (30 sek)</summary>
+              <ol style="margin:8px 0 0 18px;line-height:1.6;">
+                <li>Gå till <a href="https://github.com/settings/tokens/new?description=Lonekalkylator&scopes=gist" target="_blank" rel="noopener" style="color:var(--accent2);">github.com/settings/tokens/new (gist) →</a></li>
+                <li>Se till att bara rutan <strong>gist</strong> är ikryssad och klicka <strong>Generate token</strong>.</li>
+                <li>Klistra in token ovan och klicka <strong>Koppla &amp; synka</strong>. På en ny dator/mobil klistrar du bara in samma token — Gisten hittas automatiskt!</li>
+              </ol>
+            </details>
+          </div>
+        </details>
 
       </div>
     </div>

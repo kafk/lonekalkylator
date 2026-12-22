@@ -11,3 +11,14 @@ $RECYCLE.BIN/
 scratch/
 temp/
 tmp/
+
+# Local personal bank exports / spreadsheets
+*.xlsx
+*.csv
+
+# Node & Vercel
+node_modules/
+.vercel/
+.env
+.env.*
+!.env.example
