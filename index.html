@@ -498,6 +498,59 @@
       border-bottom-color: var(--accent2);
     }
 
+    .nav-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      margin: 0 8px;
+      flex-shrink: 0;
+      align-self: center;
+    }
+
+    .analys-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .analys-kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    }
+
+    .analys-kpi-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .analys-kpi-val {
+      font-family: 'DM Mono', monospace;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .analys-kpi-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    @media (max-width: 820px) {
+      .analys-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
     .nav-action {
       margin-left: auto;
       padding: 7px 16px;
@@ -1671,17 +1724,12 @@
   <nav class="top-nav">
     <div class="nav-inner">
       <div class="nav-logo">Löne&shy;<em>kalkylator</em></div>
-      <button class="nav-tab active" onclick="showPage('kalkyl')">Kalkylator</button>
-      <button class="nav-tab" onclick="showPage('analys')">Analys & Historik</button>
-      <button class="nav-tab" onclick="showPage('lan')">Lån & Räntor</button>
-      <button class="nav-tab" onclick="showPage('summering')">Summering</button>
-      <button class="nav-tab" onclick="showPage('manad')">Räntor</button>
-      <button class="nav-tab" onclick="showPage('delad')">Delad ekonomi</button>
-      <button class="nav-tab" onclick="showPage('faktura')">Fakturor</button>
-      <button class="nav-db-btn" id="dbNavBtn" onclick="openDbModal()" title="Molnsynk mellan datorer &amp; webbläsare">
-        <span class="db-dot" id="dbStatusDot"></span>
-        <span id="dbNavLabel">Synk</span>
-      </button>
+      <button class="nav-tab active" data-page="kalkyl" onclick="showPage('kalkyl')">Lönekalkyl</button>
+      <button class="nav-tab" data-page="faktura" onclick="showPage('faktura')">Fakturor</button>
+      <span class="nav-divider" aria-hidden="true"></span>
+      <button class="nav-tab" data-page="lan" onclick="showPage('lan')">Bolån &amp; Räntor</button>
+      <button class="nav-tab" data-page="analys" onclick="showPage('analys')">Låneanalys</button>
+      <button class="nav-tab" data-page="delad" onclick="showPage('delad')">Delad ekonomi</button>
     </div>
   </nav>
 
@@ -2035,6 +2083,9 @@
   <div id="page-analys" class="page">
     <div class="p2-layout">
 
+      <!-- Quick KPI overview -->
+      <div id="analys-kpi-grid" class="analys-kpi-grid"></div>
+
       <!-- Line chart -->
       <p class="p2-section-title">Låneutveckling — <em>estimat vs utfall</em></p>
       <div class="big-chart-wrap" id="loanLineChartWrap">
@@ -2179,18 +2230,83 @@
         </div>
       </div>
 
+      <!-- Bankernas bolåneräntor (merged from Räntor tab) -->
+      <div style="margin-top:28px;">
+        <div class="split-card" style="overflow-x:auto;">
+          <div
+            style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
+            <div style="font-size:10px;font-weight:600;letter-spacing:.10em;text-transform:uppercase;color:var(--muted);">
+              Bankernas bolåneräntor</div>
+            <button onclick="addBank()" class="save-btn purple" style="font-size:11px;padding:5px 12px;">+ Lägg till
+              bank</button>
+          </div>
+          <div id="bank-rate-meta" style="font-size:12px;color:var(--muted);margin-bottom:14px;"></div>
+          <div id="bank-rate-toggles" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;"></div>
+          <table id="bank-rate-table" style="width:100%;border-collapse:collapse;font-size:13px;min-width:700px;">
+            <thead id="bank-rate-thead"></thead>
+            <tbody id="bank-rate-tbody"></tbody>
+          </table>
+          <p style="font-size:11px;color:var(--muted);margin-top:12px;">Räntor är ungefärliga listpriser. Faktisk
+            ränta beror på belåningsgrad och förhandling.</p>
+        </div>
+      </div>
 
     </div>
   </div><!-- end page-lan -->
-  <!-- PAGE: SUMMERING -->
-  <div id="page-summering" class="page">
+
+  <!-- PAGE 5: DELAD EKONOMI (includes Lånets fördelning / Summering) -->
+  <div id="page-delad" class="page">
     <div class="lan-layout">
+
       <div style="margin-bottom:24px;">
-        <div class="version-tag">Summering</div>
-        <h1 style="font-size:clamp(22px,3.5vw,34px);font-weight:700;letter-spacing:-0.5px;margin-top:6px;">Lånets <em
-            style="font-style:normal;color:var(--accent2)">fördelning</em></h1>
-        <p style="font-size:14px;color:var(--muted);">Äger ni lånet tillsammans? Ange namn, löner, ägarandel och insats
-          per person.</p>
+        <div class="version-tag">Delad ekonomi</div>
+        <h1
+          style="font-family:'Inter',sans-serif;font-weight:700;letter-spacing:-0.5px;font-size:clamp(22px,3.5vw,34px);font-weight:400;margin-top:6px;">
+          Gemensamma <em style="font-style:italic;color:var(--accent2)">kostnader</em></h1>
+        <p style="font-size:14px;color:var(--muted);font-weight:300;">Lägg in hushållets kostnader, fördela vem som
+          betalar vad och ställ in ägarandel, insats och löner.</p>
+      </div>
+
+      <input type="hidden" id="de-name-a" value="Person A">
+      <input type="hidden" id="de-name-b" value="Person B">
+      <input type="hidden" id="de-income-a" value="">
+      <input type="hidden" id="de-income-b" value="">
+      <!-- Expense list -->
+      <div class="split-card" style="margin-bottom:18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <div
+            style="font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);">
+            Kostnader</div>
+          <div style="display:flex;gap:8px;">
+            <button onclick="addDeladExpense()" class="save-btn purple" style="padding:6px 14px;font-size:12px;">+ Lägg
+              till</button>
+          </div>
+        </div>
+
+        <!-- Category filter tabs -->
+        <div id="de-cat-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
+
+        <!-- Expense header -->
+        <div
+          style="display:grid;grid-template-columns:120px 2fr 1fr 100px 100px 28px;gap:8px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 4px 8px;border-bottom:1px solid var(--border);">
+          <span>Kategori</span><span>Kostnad</span><span>Belopp/mån</span><span id="de-hdr-a">Person A</span><span
+            id="de-hdr-b">Person B</span><span></span>
+        </div>
+
+        <div id="de-expense-rows" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- Summary -->
+      <div id="de-summary" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;"></div>
+
+      <!-- Balance -->
+      <div id="de-balance" class="split-card" style="display:none;margin-bottom:28px;"></div>
+
+      <!-- Lånets fördelning, ägarandel, insats & löner (merged from Summering) -->
+      <div style="margin-top:28px;margin-bottom:16px;">
+        <div class="version-tag">Lånets fördelning</div>
+        <h2 style="font-size:clamp(18px,2.8vw,24px);font-weight:700;letter-spacing:-0.4px;margin-top:6px;">Ägarandel,
+          insats &amp; <em style="font-style:normal;color:var(--accent2)">löner</em></h2>
       </div>
 
       <!-- 1. Total skuld -->
@@ -2201,7 +2317,7 @@
         <div id="sum-total-debt"
           style="font-size:32px;font-weight:700;font-family:'DM Mono',monospace;color:var(--text);letter-spacing:-1px;">
           —</div>
-        <div style="font-size:13px;color:var(--muted);margin-top:4px;" id="sum-total-detail">Hämtas från Lån & Räntor
+        <div style="font-size:13px;color:var(--muted);margin-top:4px;" id="sum-total-detail">Hämtas från Bolån &amp; Räntor
         </div>
       </div>
 
@@ -2307,16 +2423,11 @@
           Löner</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
           <div class="lf">
-            <label>Bruttolön A / mån <span style="font-size:10px;color:var(--accent2);">(hämtar netto från
-                kalkylatorn)</span></label>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <input type="text" id="salaryA" inputmode="numeric" autocomplete="off" placeholder="0 kr"
-                oninput="calcSplit()" onkeydown="if(event.key==='Enter'){fmtLoanInput(this);this.blur();}"
-                onblur="fmtLoanInput(this)">
-              <button onclick="fillSalaryA()" title="Hämta från kalkylatorn"
-                style="padding:8px 10px;border-radius:7px;border:1px solid var(--accent2);background:rgba(79,70,229,0.08);color:var(--accent2);cursor:pointer;font-size:12px;white-space:nowrap;">↙
-                Hämta</button>
-            </div>
+            <label>Bruttolön A / mån <span style="font-size:10px;color:var(--accent2);">(synkas automatiskt från
+                Lönekalkyl)</span></label>
+            <input type="text" id="salaryA" inputmode="numeric" autocomplete="off" placeholder="0 kr"
+              oninput="calcSplit()" onkeydown="if(event.key==='Enter'){fmtLoanInput(this);this.blur();}"
+              onblur="fmtLoanInput(this)">
           </div>
           <div class="lf">
             <label>Bruttolön B / mån</label>
@@ -2333,95 +2444,10 @@
           style="font-size:10px;font-weight:600;letter-spacing:.10em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;">
           Fördelning per person</div>
         <div class="person-results" id="splitResults">
-          <p style="color:var(--muted);font-size:13px;">Lägg till lån i Lån & Räntor och justera ägarandel för att se
+          <p style="color:var(--muted);font-size:13px;">Lägg till lån i Bolån &amp; Räntor och justera ägarandel för att se
             fördelning.</p>
         </div>
       </div>
-
-    </div>
-  </div><!-- end page-summering -->
-
-  <!-- PAGE 4: MÅNADSFÖRDELNING -->
-  <div id="page-manad" class="page">
-    <div class="lan-layout">
-      <div style="margin-bottom:24px;">
-        <div class="version-tag">Räntor</div>
-        <h1
-          style="font-family:'Inter',sans-serif;font-weight:700;letter-spacing:-0.5px;font-size:clamp(22px,3.5vw,34px);font-weight:400;margin-top:6px;">
-          Bankernas <em style="font-style:italic;color:var(--accent2)">bolåneräntor</em></h1>
-        <p style="font-size:14px;color:var(--muted);font-weight:300;">Jämför rörlig ränta och bindningstider — vad
-          kostar det för dig och din partner?</p>
-      </div>
-
-      <!-- Bank rate table -->
-      <div class="split-card" style="overflow-x:auto;">
-        <div
-          style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
-          <div style="font-size:10px;font-weight:600;letter-spacing:.10em;text-transform:uppercase;color:var(--muted);">
-            Bolåneräntor 2025</div>
-          <button onclick="addBank()" class="save-btn purple" style="font-size:11px;padding:5px 12px;">+ Lägg till
-            bank</button>
-        </div>
-        <div id="bank-rate-meta" style="font-size:12px;color:var(--muted);margin-bottom:14px;"></div>
-        <div id="bank-rate-toggles" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;"></div>
-        <table id="bank-rate-table" style="width:100%;border-collapse:collapse;font-size:13px;min-width:700px;">
-          <thead id="bank-rate-thead"></thead>
-          <tbody id="bank-rate-tbody"></tbody>
-        </table>
-        <p style="font-size:11px;color:var(--muted);margin-top:12px;">Räntor är ungefärliga listpriser 2025. Faktisk
-          ränta beror på belåningsgrad och förhandling.</p>
-      </div>
-
-    </div>
-  </div><!-- end page-manad -->
-
-  <!-- PAGE 5: DELAD EKONOMI -->
-  <div id="page-delad" class="page">
-    <div class="lan-layout">
-
-      <div style="margin-bottom:24px;">
-        <div class="version-tag">Delad ekonomi</div>
-        <h1
-          style="font-family:'Inter',sans-serif;font-weight:700;letter-spacing:-0.5px;font-size:clamp(22px,3.5vw,34px);font-weight:400;margin-top:6px;">
-          Gemensamma <em style="font-style:italic;color:var(--accent2)">kostnader</em></h1>
-        <p style="font-size:14px;color:var(--muted);font-weight:300;">Lägg in hushållets kostnader, fördela vem som
-          betalar vad och se hur det ser ut per person.</p>
-      </div>
-
-      <input type="hidden" id="de-name-a" value="Person A">
-      <input type="hidden" id="de-name-b" value="Person B">
-      <input type="hidden" id="de-income-a" value="">
-      <input type="hidden" id="de-income-b" value="">
-      <!-- Expense list -->
-      <div class="split-card" style="margin-bottom:18px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-          <div
-            style="font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);">
-            Kostnader</div>
-          <div style="display:flex;gap:8px;">
-            <button onclick="addDeladExpense()" class="save-btn purple" style="padding:6px 14px;font-size:12px;">+ Lägg
-              till</button>
-          </div>
-        </div>
-
-        <!-- Category filter tabs -->
-        <div id="de-cat-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
-
-        <!-- Expense header -->
-        <div
-          style="display:grid;grid-template-columns:120px 2fr 1fr 100px 100px 28px;gap:8px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:0 4px 8px;border-bottom:1px solid var(--border);">
-          <span>Kategori</span><span>Kostnad</span><span>Belopp/mån</span><span id="de-hdr-a">Person A</span><span
-            id="de-hdr-b">Person B</span><span></span>
-        </div>
-
-        <div id="de-expense-rows" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;"></div>
-      </div>
-
-      <!-- Summary -->
-      <div id="de-summary" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;"></div>
-
-      <!-- Balance -->
-      <div id="de-balance" class="split-card" style="display:none;"></div>
 
     </div>
   </div><!-- end page-delad -->
@@ -3059,28 +3085,38 @@
           { label: 'Kvar i bolaget', value: Math.max(0, profitAfterTax - actualDiv), color: 'var(--accent2)' },
         ].filter(b => b.value > 0)
       };
+
+      // Auto-sync Person A gross salary from Lönekalkyl
+      const salAEl = document.getElementById('salaryA');
+      if (salAEl && salaryMonthly > 0 && document.activeElement !== salAEl) {
+        const formattedGross = Math.round(salaryMonthly).toLocaleString('sv-SE') + ' kr';
+        if (salAEl.value !== formattedGross) {
+          salAEl.value = formattedGross;
+          if (typeof calcSplit === 'function') calcSplit();
+        }
+      }
     }
 
     updateSnapshot();
 
     // ── PAGE NAVIGATION ──
     function showPage(id) {
+      if (id === 'summering') id = 'delad';
+      if (id === 'manad') id = 'lan';
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-      document.getElementById('page-' + id).classList.add('active');
+      const pageEl = document.getElementById('page-' + id);
+      if (pageEl) pageEl.classList.add('active');
       document.querySelectorAll('.nav-tab').forEach(t => {
-        const map = { kalkyl: 'kalkylator', analys: 'analys', lan: 'lån', summering: 'summering', manad: 'månadsfördelning', delad: 'delad', faktura: 'faktura' };
-        if (t.textContent.toLowerCase().includes(map[id] || id)) t.classList.add('active');
+        if (t.dataset.page === id) t.classList.add('active');
       });
-      if (id === 'analys') { renderAnalysYears(); renderLoanLineChart(); renderLtvMonthTable(); renderLtvCostTable(); }
-      if (id === 'manad') { renderManad(); }
-      if (id === 'delad') { renderDelad(); }
+      if (id === 'analys') { renderAnalysKpis(); renderAnalysYears(); renderLoanLineChart(); renderLtvMonthTable(); renderLtvCostTable(); }
+      if (id === 'delad') { autoFillSalaries(); calcSplit(); renderDelad(); }
       if (id === 'faktura') { renderFaktura(); }
-      if (id === 'faktura') { renderFaktura(); }
-      if (id === 'summering') { autoFillSalaries(); calcSplit(); }
       if (id === 'lan') {
         if (loans.length === 0) addLoan();
         else renderLoanPage();
+        renderBankRates();
         renderDelad();
         autoFillSalaries();
       }
@@ -4122,11 +4158,13 @@
     function autoFillSalaries() {
       const elA = document.getElementById('salaryA');
       const elB = document.getElementById('salaryB');
-      const net = lastSnapshot?.netMonthly || 0;
-      if (elA && (!elA.value || elA.value === '0 kr') && net > 0)
-        elA.value = Math.round(net).toLocaleString('sv-SE') + ' kr';
-      if (elB && (!elB.value || elB.value === '0 kr') && net > 0)
-        elB.value = Math.round(net).toLocaleString('sv-SE') + ' kr';
+      const gross = lastSnapshot?.salaryMonthly || 0;
+      if (elA && gross > 0 && document.activeElement !== elA) {
+        elA.value = Math.round(gross).toLocaleString('sv-SE') + ' kr';
+      }
+      if (elB && (!elB.value || elB.value === '0 kr') && gross > 0) {
+        elB.value = Math.round(gross).toLocaleString('sv-SE') + ' kr';
+      }
       calcSplit();
     }
 
@@ -4977,7 +5015,9 @@
         est: Array(12).fill(''),
         act: Array(12).fill('')
       });
+      _openAnalysYears.add(nextYr);
       saveAnalysYears();
+      renderAnalysKpis();
       renderAnalysYears();
       renderLoanLineChart();
       renderLtvMonthTable();
@@ -4987,7 +5027,9 @@
     function removeAnalysYear(yr) {
       if (!confirm('Är du säker på att du vill ta bort tabellen för ' + yr + '? All inmatad data för det året raderas.')) return;
       analysYears = analysYears.filter(y => y.year !== yr);
+      _openAnalysYears.delete(yr);
       saveAnalysYears();
+      renderAnalysKpis();
       renderAnalysYears();
       renderLoanLineChart();
       renderLtvMonthTable();
@@ -5080,9 +5122,99 @@
 
       // Destroy chart instance so it rebuilds fresh with new data
       if (loanLineChartInstance) { loanLineChartInstance.destroy(); loanLineChartInstance = null; }
+      renderAnalysKpis();
       renderLoanLineChart();
       renderLtvMonthTable();
       renderLtvCostTable();
+    }
+
+    const _openAnalysYears = new Set([new Date().getFullYear()]);
+
+    function toggleAnalysYear(yr) {
+      if (_openAnalysYears.has(yr)) _openAnalysYears.delete(yr);
+      else _openAnalysYears.add(yr);
+      renderAnalysYears();
+    }
+
+    function renderAnalysKpis() {
+      const grid = document.getElementById('analys-kpi-grid');
+      if (!grid) return;
+      const startYear = new Date().getFullYear();
+      const ctxB = getBolaanContext(startYear);
+      const { bolaan, totalLoan, totalPropVal, avgRate, avgAmortPct } = ctxB;
+      if (bolaan.length === 0 || totalPropVal <= 0) {
+        grid.style.display = 'none';
+        return;
+      }
+      grid.style.display = 'grid';
+
+      const curLtv = totalLoan / totalPropVal * 100;
+      const ltvCol = curLtv <= 50 ? '#16a34a' : curLtv <= 70 ? '#b45309' : '#dc2626';
+      const intMth = totalLoan * avgRate / 100 / 12;
+      const curYrObj = analysYears.find(y => y.year === startYear);
+      let amortMth = totalLoan * avgAmortPct / 100 / 12;
+      if (curYrObj) {
+        let sum = 0, cnt = 0;
+        for (let mi = 0; mi < 12; mi++) {
+          const a = parseAYNum(curYrObj.actA?.[mi]) + parseAYNum(curYrObj.actB?.[mi]);
+          const e = parseAYNum(curYrObj.estA?.[mi]) + parseAYNum(curYrObj.estB?.[mi]);
+          const v = a > 0 ? a : e;
+          if (v > 0) { sum += v; cnt++; }
+        }
+        if (cnt > 0) amortMth = sum / cnt;
+      }
+      const totalMth = intMth + amortMth;
+
+      // Project when 70% and 50% LTV are reached (hybrid actual/est, falling back to avg monthly amort)
+      const M_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
+      const mapByMonth = {};
+      analysYears.forEach(y => {
+        for (let mi = 0; mi < 12; mi++) {
+          const a = parseAYNum(y.actA?.[mi]) + parseAYNum(y.actB?.[mi]);
+          const e = parseAYNum(y.estA?.[mi]) + parseAYNum(y.estB?.[mi]);
+          const v = a > 0 ? a : e;
+          if (v > 0) mapByMonth[y.year + '-' + mi] = v;
+        }
+      });
+
+      let hit70 = curLtv <= 70 ? 'Redan ≤ 70%' : null;
+      let hit50 = curLtv <= 50 ? 'Redan ≤ 50%' : null;
+      let bal = totalLoan;
+      const fallbackMth = Math.max(amortMth, totalLoan * (avgAmortPct || 1) / 100 / 12);
+      for (let yi = 0; yi < 50 && (!hit70 || !hit50); yi++) {
+        const yr = startYear + yi;
+        const pVal = getTotalEffectivePropertyValue(bolaan, yr);
+        for (let mi = 0; mi < 12; mi++) {
+          const step = mapByMonth[yr + '-' + mi] !== undefined ? mapByMonth[yr + '-' + mi] : fallbackMth;
+          bal = Math.max(0, bal - step);
+          const ltv = pVal > 0 ? bal / pVal * 100 : 0;
+          if (!hit70 && ltv <= 70) hit70 = M_NAMES[mi] + ' ' + yr;
+          if (!hit50 && ltv <= 50) hit50 = M_NAMES[mi] + ' ' + yr;
+        }
+      }
+
+      const fmtKr = v => Math.round(v).toLocaleString('sv-SE') + ' kr';
+      grid.innerHTML =
+        '<div class="analys-kpi-card">' +
+          '<div class="analys-kpi-label">Nuvarande LTV</div>' +
+          '<div class="analys-kpi-val" style="color:' + ltvCol + ';">' + curLtv.toFixed(1) + '%</div>' +
+          '<div class="analys-kpi-sub">' + fmtKr(totalLoan) + ' / ' + fmtKr(totalPropVal) + '</div>' +
+        '</div>' +
+        '<div class="analys-kpi-card">' +
+          '<div class="analys-kpi-label">Månadskostnad nu</div>' +
+          '<div class="analys-kpi-val">' + fmtKr(totalMth) + '</div>' +
+          '<div class="analys-kpi-sub">Ränta ' + fmtKr(intMth) + ' · Amort ' + fmtKr(amortMth) + '</div>' +
+        '</div>' +
+        '<div class="analys-kpi-card">' +
+          '<div class="analys-kpi-label">Når 70% LTV</div>' +
+          '<div class="analys-kpi-val" style="color:#b45309;">' + (hit70 || '> 50 år') + '</div>' +
+          '<div class="analys-kpi-sub">Amorteringskrav sänks till 1%</div>' +
+        '</div>' +
+        '<div class="analys-kpi-card">' +
+          '<div class="analys-kpi-label">Når 50% LTV</div>' +
+          '<div class="analys-kpi-val" style="color:#16a34a;">' + (hit50 || '> 50 år') + '</div>' +
+          '<div class="analys-kpi-sub">Amorteringsfritt (0% krav)</div>' +
+        '</div>';
     }
 
     function renderAnalysYears() {
@@ -5134,16 +5266,18 @@
           return '<td id="ay-act-total-cell-' + y.year + '-' + mi + '" style="font-family:monospace;font-size:11px;color:#4f46e5;font-weight:600;text-align:right;padding:3px 4px;background:rgba(79,70,229,0.05);white-space:nowrap;">' + fmtAYKr(v) + '</td>';
         }).join('');
 
+        const isOpen = _openAnalysYears.has(y.year);
         return '<div class="ay-wrap">' +
-          '<div class="ay-header">' +
-          '<span class="ay-year-title">' + y.year + '</span>' +
+          '<div class="ay-header" onclick="toggleAnalysYear(' + y.year + ')" style="cursor:pointer;user-select:none;">' +
+          '<span class="ay-year-title"><span style="display:inline-block;width:14px;color:var(--muted);font-size:12px;">' + (isOpen ? '▾' : '▸') + '</span>' + y.year + '</span>' +
           '<div style="display:flex;gap:12px;align-items:center;font-size:12px;">' +
           '<span style="color:#f97316;">Est tot: <b id="ay-hdr-est-' + y.year + '">' + fmtAYKr(estTotal) + '</b></span>' +
           '<span style="color:#4f46e5;">Utfall tot: <b id="ay-hdr-act-' + y.year + '">' + fmtAYKr(actTotal) + '</b></span>' +
           '<span style="color:' + dc + '" id="ay-hdr-diff-wrap-' + y.year + '">Diff: <b id="ay-hdr-diff-' + y.year + '">' + ((estTotal || actTotal) ? (diffTotal >= 0 ? '+' : '') + Math.round(diffTotal).toLocaleString('sv-SE') + ' kr' : '—') + '</b></span>' +
-          '<button onclick="removeAnalysYear(' + y.year + ')" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0 2px;line-height:1;" data-hov>&times;</button>' +
+          '<button onclick="event.stopPropagation();removeAnalysYear(' + y.year + ')" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0 2px;line-height:1;" data-hov>&times;</button>' +
           '</div>' +
           '</div>' +
+          (isOpen ? (
           '<div style="overflow-x:auto;">' +
           '<table class="ay-table"><thead><tr><th style="text-align:left;min-width:90px;">Rad</th>' + thM + '<th>Totalt</th></tr></thead><tbody>' +
           makeRow('estA', 'Est ' + nameA, '#f97316', '#f97316') +
@@ -5153,7 +5287,7 @@
           makeRow('actB', 'Utfall ' + nameB, '#4f46e5', '#4f46e5') +
           '<tr style="border-bottom:2px solid #4f46e5;background:rgba(79,70,229,0.05);"><td style="padding:3px 5px;font-size:10px;font-weight:700;color:#4f46e5;white-space:nowrap;">Utfall Totalt</td>' + actTotCells + '<td id="ay-act-total-row-' + y.year + '" style="font-family:monospace;font-size:11px;color:#4f46e5;font-weight:700;text-align:right;padding:3px 4px;white-space:nowrap;">' + fmtAYKr(actTotal) + '</td></tr>' +
           '</tbody></table>' +
-          '</div>' +
+          '</div>') : '') +
           '</div>';
       }).join('');
     }

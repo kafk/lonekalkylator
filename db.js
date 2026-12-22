@@ -522,6 +522,7 @@
     renderAnalysYears();
     renderFaktura();
     if (document.getElementById('page-analys')?.classList.contains('active')) {
+      if (typeof renderAnalysKpis === 'function') renderAnalysKpis();
       renderLoanLineChart();
       renderLtvMonthTable();
       renderLtvCostTable();
