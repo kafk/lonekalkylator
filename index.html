@@ -4996,6 +4996,8 @@
       }
     }
 
+    const _openAnalysYears = new Set([new Date().getFullYear()]);
+
     // init analys
     renderAnalysYears();
 
@@ -5017,7 +5019,7 @@
         est: Array(12).fill(''),
         act: Array(12).fill('')
       });
-      _openAnalysYears.add(nextYr);
+      _openAnalysYears.add(newYr);
       saveAnalysYears();
       renderAnalysKpis();
       renderAnalysYears();
@@ -5129,8 +5131,6 @@
       renderLtvMonthTable();
       renderLtvCostTable();
     }
-
-    const _openAnalysYears = new Set([new Date().getFullYear()]);
 
     function toggleAnalysYear(yr) {
       if (_openAnalysYears.has(yr)) _openAnalysYears.delete(yr);
