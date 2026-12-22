@@ -4985,6 +4985,7 @@
     }
 
     function removeAnalysYear(yr) {
+      if (!confirm('Är du säker på att du vill ta bort tabellen för ' + yr + '? All inmatad data för det året raderas.')) return;
       analysYears = analysYears.filter(y => y.year !== yr);
       saveAnalysYears();
       renderAnalysYears();
