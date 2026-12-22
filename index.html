@@ -2091,7 +2091,15 @@
       <div id="analys-years-wrap"></div>
 
       <div style="height:32px"></div>
-      <p class="p2-section-title">Månadskostnad vid LTV-nivåer</p>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <p class="p2-section-title" style="margin:0;">Månadskostnad vid LTV-nivåer</p>
+        <div style="display:inline-flex;gap:2px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:3px;">
+          <button type="button" id="btn-ltv-cost-actual" onclick="setLtvCostMode('actual')"
+            style="padding:5px 12px;font-size:12px;font-weight:600;border:none;border-radius:6px;cursor:pointer;background:#4f46e5;color:#fff;transition:all .15s;">Utfall</button>
+          <button type="button" id="btn-ltv-cost-estimate" onclick="setLtvCostMode('estimate')"
+            style="padding:5px 12px;font-size:12px;font-weight:500;border:none;border-radius:6px;cursor:pointer;background:transparent;color:var(--muted);transition:all .15s;">Estimerat</button>
+        </div>
+      </div>
       <div class="big-chart-wrap" id="ltv-cost-wrap">
         <div id="ltv-cost-empty" class="empty-state">
           <div class="icon">📊</div>Lägg till bolån med fastighetsvärde för att se hur månadskostnaden förändras vid
@@ -5673,7 +5681,34 @@
 
 
 
+    let _ltvCostMode = localStorage.getItem('ltv_cost_mode') || 'actual';
+
+    function updateLtvCostToggleUI() {
+      const btnAct = document.getElementById('btn-ltv-cost-actual');
+      const btnEst = document.getElementById('btn-ltv-cost-estimate');
+      if (btnAct) {
+        const isAct = _ltvCostMode === 'actual';
+        btnAct.style.background = isAct ? '#4f46e5' : 'transparent';
+        btnAct.style.color = isAct ? '#fff' : 'var(--muted)';
+        btnAct.style.fontWeight = isAct ? '600' : '500';
+      }
+      if (btnEst) {
+        const isEst = _ltvCostMode === 'estimate';
+        btnEst.style.background = isEst ? '#f97316' : 'transparent';
+        btnEst.style.color = isEst ? '#fff' : 'var(--muted)';
+        btnEst.style.fontWeight = isEst ? '600' : '500';
+      }
+    }
+
+    function setLtvCostMode(mode) {
+      _ltvCostMode = mode === 'estimate' ? 'estimate' : 'actual';
+      try { localStorage.setItem('ltv_cost_mode', _ltvCostMode); } catch (e) { }
+      updateLtvCostToggleUI();
+      renderLtvCostTable();
+    }
+
     function renderLtvCostTable() {
+      updateLtvCostToggleUI();
       const emptyEl = document.getElementById('ltv-cost-empty');
       const tableEl = document.getElementById('ltv-cost-table');
       if (!emptyEl || !tableEl) return;
@@ -5690,23 +5725,18 @@
 
       const fmt = v => Math.round(v).toLocaleString('sv-SE') + ' kr';
       const sorted = [...analysYears].sort((a, b) => a.year - b.year);
+      const isEstimateMode = _ltvCostMode === 'estimate';
 
-      // Month-by-month hybrid: actual overrides estimate per month without dropping remaining months
       const calcYearAmort = (y) => {
-        let sumA = 0, sumB = 0, monthsA = 0, monthsB = 0, actMonths = 0, estMonths = 0;
+        let sumA = 0, sumB = 0, monthsA = 0, monthsB = 0, activeMonths = 0;
         for (let mi = 0; mi < 12; mi++) {
-          const aAct = parseAYNum(y.actA?.[mi]);
-          const bAct = parseAYNum(y.actB?.[mi]);
-          const aEst = parseAYNum(y.estA?.[mi]);
-          const bEst = parseAYNum(y.estB?.[mi]);
-          const effA = aAct > 0 ? aAct : aEst;
-          const effB = bAct > 0 ? bAct : bEst;
-          if (aAct > 0 || bAct > 0) actMonths++;
-          else if (aEst > 0 || bEst > 0) estMonths++;
+          const effA = isEstimateMode ? parseAYNum(y.estA?.[mi]) : parseAYNum(y.actA?.[mi]);
+          const effB = isEstimateMode ? parseAYNum(y.estB?.[mi]) : parseAYNum(y.actB?.[mi]);
+          if (effA > 0 || effB > 0) activeMonths++;
           if (effA > 0) { sumA += effA; monthsA++; }
           if (effB > 0) { sumB += effB; monthsB++; }
         }
-        return { sumA, sumB, monthsA, monthsB, actMonths, estMonths };
+        return { sumA, sumB, monthsA, monthsB, activeMonths };
       };
 
       const startTotalInterest = totalLoan * avgRate / 100 / 12;
@@ -5828,7 +5858,9 @@
           amortB_mth = runBalB * avgAmortPct / 100 / 12;
         }
 
-        const tag = yrStats.actMonths === 12 ? ' (utfall)' : (yrStats.actMonths > 0 && yrStats.estMonths > 0) ? ' (utfall+est)' : yrStats.actMonths > 0 ? ' (utfall)' : ' (est)';
+        const tag = isEstimateMode
+          ? (yrStats.activeMonths > 0 ? ' (est)' : ' (inga est)')
+          : (yrStats.activeMonths > 0 ? ' (utfall)' : ' (inget utfall)');
         const isNewBuildSwitchYr = bolaan.some(l => l.isNewBuild && (parseInt(l.startYear) || currentYear) + 5 === y.year);
         const rowLabel = y.year + tag + (isNewBuildSwitchYr ? ' ★ Nyvärdering' : '');
         const breakdown = buildBreakdown(runBal, runBalA, runBalB, amortA_mth, amortB_mth);
@@ -5841,6 +5873,7 @@
         ? 'fastighetsvärde ' + fmt(totalPropValNow) + ' (värde vid köp första 5 åren → nuvarande värde ' + fmt(propEndVal) + ' efter 5 år)'
         : 'fastighetsvärde ' + fmt(totalPropValNow);
       const insatsNote = (insatsA > 0 || insatsB > 0) ? ' · justerat för insats (' + fmt(insatsA) + ' / ' + fmt(insatsB) + ')' : '';
+      const modeLabel = isEstimateMode ? 'Estimerat' : 'Utfall';
       tableEl.innerHTML =
         '<div style="overflow-x:auto;">' +
         '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
@@ -5865,7 +5898,7 @@
         '</thead>' +
         '<tbody>' + rows + '</tbody>' +
         '</table></div>' +
-        '<p style="font-size:11px;color:var(--muted);margin-top:10px;">' + avgRate.toFixed(2) + '% snittränta · ' + currentAmortPct.toFixed(2) + '% amorteringstakt · ' + propInfoStr + insatsNote + '.</p>';
+        '<p style="font-size:11px;color:var(--muted);margin-top:10px;"><strong>' + modeLabel + '</strong> · ' + avgRate.toFixed(2) + '% snittränta · ' + currentAmortPct.toFixed(2) + '% amorteringstakt · ' + propInfoStr + insatsNote + '.</p>';
     }
 
     function restoreExtraAmort() {
