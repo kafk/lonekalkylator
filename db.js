@@ -197,18 +197,18 @@
       let dotState = '';
       let label = 'Synk';
       if (_pgAvailable) {
-        if (_pgBusy || _pgState === 'loading') {
+        if (_pgBusy) {
           dotState = 'loading';
-          label = 'Synkar…';
-        } else if (_pgState === 'error') {
-          dotState = 'error';
-          label = 'Synkfel';
+          label = 'Sparar…';
         } else if (!_pgAuth) {
           dotState = 'loading';
           label = 'Logga in';
+        } else if (_pgState === 'error') {
+          dotState = 'error';
+          label = 'Synkfel';
         } else if (_pgState === 'ready') {
           dotState = 'ready';
-          label = 'Synkad';
+          label = 'Sparad';
         }
       } else if (_gistBusy || _gistState === 'loading') {
         dotState = 'loading';
