@@ -289,9 +289,9 @@
     if (dot) dot.className = state ? ('db-dot ' + state) : 'db-dot';
     if (lbl && text) lbl.textContent = text;
     if (revEl) revEl.textContent = _pgLastRevision > 0 ? ('rev ' + _pgLastRevision) : '';
-    if (badge) badge.style.display = (_pgAvailable && _pgAuth && _pgDbConfigured) ? 'inline' : 'none';
-    if (loginBox) loginBox.style.display = (_pgAvailable && !_pgAuth && _pgAuthConfigured) ? 'flex' : 'none';
-    if (connActions) connActions.style.display = (_pgAvailable && _pgAuth) ? 'flex' : 'none';
+    if (badge) badge.style.display = (_pgAvailable && _pgDbConfigured) ? 'inline' : 'none';
+    if (loginBox) loginBox.style.display = 'none';
+    if (connActions) connActions.style.display = (_pgAvailable && _pgDbConfigured) ? 'flex' : 'none';
 
     setDbStatusUI(sqliteReady ? 'ready' : 'loading');
   }
@@ -967,20 +967,12 @@
       }
       const info = await res.json();
       _pgAvailable = true;
-      _pgAuth = !!info.authenticated;
-      _pgAuthConfigured = !!info.authConfigured;
+      _pgAuth = true;
+      _pgAuthConfigured = false;
       _pgDbConfigured = !!info.dbConfigured;
 
-      if (!_pgAuthConfigured) {
-        setPgStatusUI('error', 'APP_PASSWORD saknas i Vercel-inställningar');
-        return true;
-      }
       if (!_pgDbConfigured) {
         setPgStatusUI('error', 'DATABASE_URL saknas — koppla Neon Postgres i Vercel');
-        return true;
-      }
-      if (!_pgAuth) {
-        setPgStatusUI('loading', 'Logga in för automatisk synk');
         return true;
       }
 

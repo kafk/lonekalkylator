@@ -2518,18 +2518,9 @@
             All data sparas automatiskt till din privata Postgres-databas och synkas mellan dator och mobil utan tokens.
           </p>
 
-          <form id="pgLoginBox" onsubmit="event.preventDefault(); loginPostgres();" style="display:none;gap:8px;align-items:flex-end;flex-wrap:wrap;">
-            <div class="db-field" style="flex:1;min-width:180px;">
-              <label for="pgPasswordInput">Lösenord</label>
-              <input type="password" id="pgPasswordInput" placeholder="Ange ditt lösenord" autocomplete="current-password">
-            </div>
-            <button type="submit" class="db-btn primary">Logga in</button>
-          </form>
-
           <div class="db-actions" id="pgConnectedActions" style="display:none;">
             <button type="button" class="db-btn primary" onclick="pullFromPostgres(false)">↓ Hämta nu</button>
             <button type="button" class="db-btn" onclick="pushToPostgres(false)">↑ Spara nu</button>
-            <button type="button" class="db-btn danger" onclick="logoutPostgres()">Logga ut</button>
           </div>
 
           <div id="pgFeedback" class="db-feedback"></div>

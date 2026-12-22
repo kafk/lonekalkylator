@@ -1,15 +1,11 @@
 import { metric } from '@vercel/functions';
-import { isAuthenticated } from './_lib/auth.js';
 import { ensureSchema, getSql, isDbConfigured } from './_lib/db.js';
 
 const STATE_ID = 'default';
 const MAX_HISTORY_ROWS = 30;
 
-export async function GET(request) {
+export async function GET() {
   const startedAt = performance.now();
-  if (!isAuthenticated(request)) {
-    return Response.json({ error: 'Ej inloggad' }, { status: 401 });
-  }
   if (!isDbConfigured()) {
     return Response.json({ error: 'Databas ej kopplad (DATABASE_URL saknas)' }, { status: 503 });
   }
@@ -53,9 +49,6 @@ export async function GET(request) {
 
 export async function POST(request) {
   const startedAt = performance.now();
-  if (!isAuthenticated(request)) {
-    return Response.json({ error: 'Ej inloggad' }, { status: 401 });
-  }
   if (!isDbConfigured()) {
     return Response.json({ error: 'Databas ej kopplad (DATABASE_URL saknas)' }, { status: 503 });
   }
