@@ -3086,13 +3086,15 @@
         ].filter(b => b.value > 0)
       };
 
-      // Auto-sync Person A gross salary from Lönekalkyl
-      const salAEl = document.getElementById('salaryA');
-      if (salAEl && salaryMonthly > 0 && document.activeElement !== salAEl) {
-        const formattedGross = Math.round(salaryMonthly).toLocaleString('sv-SE') + ' kr';
-        if (salAEl.value !== formattedGross) {
-          salAEl.value = formattedGross;
-          if (typeof calcSplit === 'function') calcSplit();
+      // Auto-sync Person A gross salary from Lönekalkyl (only after full app boot)
+      if (window._appBooted) {
+        const salAEl = document.getElementById('salaryA');
+        if (salAEl && salaryMonthly > 0 && document.activeElement !== salAEl) {
+          const formattedGross = Math.round(salaryMonthly).toLocaleString('sv-SE') + ' kr';
+          if (salAEl.value !== formattedGross) {
+            salAEl.value = formattedGross;
+            try { if (typeof calcSplit === 'function') calcSplit(); } catch (e) { }
+          }
         }
       }
     }
@@ -6074,6 +6076,8 @@
     try {
       setPocketPeriod(_pocketPeriod);
     } catch (e) { }
+
+    window._appBooted = true;
 
     // Safe shim until db.js loads
     function scheduleSqliteSync() {
