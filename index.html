@@ -5212,33 +5212,27 @@
         ltvTargets.push(t);
       }
       const hitTarget = {};
-      const hitTargetReval = {};
 
       let hit70 = curLtv <= 70 ? 'Redan ≤ 70%' : null;
       let hit50 = curLtv <= 50 ? 'Redan ≤ 50%' : null;
-      let hit70Reval = false;
-      let hit50Reval = false;
       let bal = currentLoan;
-      let prevPVal = totalPropVal;
 
       for (let yi = 0; yi < 50 && (!hit70 || !hit50 || ltvTargets.some(t => !hitTarget[t])); yi++) {
         const yr = startYear + yi;
         const pVal = getTotalEffectivePropertyValue(bolaan, yr);
         const startMi = yi === 0 ? nowMonth + 1 : 0;
         for (let mi = startMi; mi < 12; mi++) {
-          const isRevalMonth = (mi === 0 && pVal > prevPVal);
           const step = actByMonth[yr + '-' + mi] !== undefined ? actByMonth[yr + '-' + mi] : fallbackMth;
           bal = Math.max(0, bal - step);
           const ltv = pVal > 0 ? bal / pVal * 100 : 0;
-          if (!hit70 && ltv <= 70) { hit70 = M_NAMES[mi] + ' ' + yr; hit70Reval = isRevalMonth; }
-          if (!hit50 && ltv <= 50) { hit50 = M_NAMES[mi] + ' ' + yr; hit50Reval = isRevalMonth; }
+          if (!hit70 && ltv <= 70) hit70 = M_NAMES[mi] + ' ' + yr;
+          if (!hit50 && ltv <= 50) hit50 = M_NAMES[mi] + ' ' + yr;
           ltvTargets.forEach(t => {
-            if (!hitTarget[t] && ltv <= t) {
+            const targetLoan = totalPropVal * t / 100;
+            if (!hitTarget[t] && bal <= targetLoan) {
               hitTarget[t] = M_NAMES[mi] + ' ' + yr;
-              hitTargetReval[t] = isRevalMonth;
             }
           });
-          prevPVal = pVal;
         }
       }
 
@@ -5247,9 +5241,7 @@
         const targetLoan = totalPropVal * t / 100;
         const needAmort = Math.max(0, currentLoan - targetLoan);
         const col = t <= 50 ? '#16a34a' : t <= 70 ? '#b45309' : 'var(--accent2)';
-        const dateNote = hitTarget[t]
-          ? (' · ' + hitTarget[t] + (hitTargetReval[t] ? ' ★ nyvärdering' : ' (utfall)'))
-          : '';
+        const dateNote = hitTarget[t] ? (' · ' + hitTarget[t]) : '';
         return '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Amortera till ' + t + '% LTV</div>' +
           '<div class="analys-kpi-val" style="color:' + col + ';">' + fmtKr(needAmort) + '</div>' +
@@ -5271,12 +5263,12 @@
         '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Når 70% LTV (utfall)</div>' +
           '<div class="analys-kpi-val" style="color:#b45309;">' + (hit70 || '> 50 år') + '</div>' +
-          '<div class="analys-kpi-sub">' + (hit70Reval ? '★ Via 5-års nyvärdering · 1% krav' : 'Amorteringskrav sänks till 1%') + '</div>' +
+          '<div class="analys-kpi-sub">Amorteringskrav sänks till 1%</div>' +
         '</div>' +
         '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Når 50% LTV (utfall)</div>' +
           '<div class="analys-kpi-val" style="color:#16a34a;">' + (hit50 || '> 50 år') + '</div>' +
-          '<div class="analys-kpi-sub">' + (hit50Reval ? '★ Via 5-års nyvärdering · 0% krav' : 'Amorteringsfritt (0% krav)') + '</div>' +
+          '<div class="analys-kpi-sub">Amorteringsfritt (0% krav)</div>' +
         '</div>' +
         stepCardsHtml;
     }
