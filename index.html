@@ -5219,12 +5219,11 @@
 
       for (let yi = 0; yi < 50 && (!hit70 || !hit50 || ltvTargets.some(t => !hitTarget[t])); yi++) {
         const yr = startYear + yi;
-        const pVal = getTotalEffectivePropertyValue(bolaan, yr);
         const startMi = yi === 0 ? nowMonth + 1 : 0;
         for (let mi = startMi; mi < 12; mi++) {
           const step = actByMonth[yr + '-' + mi] !== undefined ? actByMonth[yr + '-' + mi] : fallbackMth;
           bal = Math.max(0, bal - step);
-          const ltv = pVal > 0 ? bal / pVal * 100 : 0;
+          const ltv = totalPropVal > 0 ? bal / totalPropVal * 100 : 0;
           if (!hit70 && ltv <= 70) hit70 = M_NAMES[mi] + ' ' + yr;
           if (!hit50 && ltv <= 50) hit50 = M_NAMES[mi] + ' ' + yr;
           ltvTargets.forEach(t => {
