@@ -5141,7 +5141,9 @@
     function renderAnalysKpis() {
       const grid = document.getElementById('analys-kpi-grid');
       if (!grid) return;
-      const startYear = new Date().getFullYear();
+      const now = new Date();
+      const startYear = now.getFullYear();
+      const nowMonth = now.getMonth(); // 0-indexed (0 = Jan, 11 = Dec)
       const ctxB = getBolaanContext(startYear);
       const { bolaan, totalLoan, totalPropVal, avgRate, avgAmortPct } = ctxB;
       if (bolaan.length === 0 || totalPropVal <= 0) {
@@ -5150,11 +5152,23 @@
       }
       grid.style.display = 'grid';
 
-      const curLtv = totalLoan / totalPropVal * 100;
+      // Subtract all recorded actuals (Utfall) up to and including the current month
+      let paidActualToDate = 0;
+      analysYears.forEach(y => {
+        if (y.year > startYear) return;
+        const maxMi = y.year === startYear ? nowMonth : 11;
+        for (let mi = 0; mi <= maxMi; mi++) {
+          const a = (parseAYNum(y.actA?.[mi]) + parseAYNum(y.actB?.[mi])) || parseAYNum(y.act?.[mi]);
+          if (a > 0) paidActualToDate += a;
+        }
+      });
+      const currentLoan = Math.max(0, totalLoan - paidActualToDate);
+
+      const curLtv = currentLoan / totalPropVal * 100;
       const ltvCol = curLtv <= 50 ? '#16a34a' : curLtv <= 70 ? '#b45309' : '#dc2626';
-      const intMth = totalLoan * avgRate / 100 / 12;
+      const intMth = currentLoan * avgRate / 100 / 12;
       const curYrObj = analysYears.find(y => y.year === startYear);
-      let amortMth = totalLoan * avgAmortPct / 100 / 12;
+      let amortMth = currentLoan * avgAmortPct / 100 / 12;
       if (curYrObj) {
         let sum = 0, cnt = 0;
         for (let mi = 0; mi < 12; mi++) {
@@ -5167,13 +5181,13 @@
       }
       const totalMth = intMth + amortMth;
 
-      // Project when 70% and 50% LTV are reached (hybrid actual/est, falling back to avg monthly amort)
+      // Project future months (after current month) using hybrid actual/est, falling back to avg monthly amort
       const M_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
       const mapByMonth = {};
       analysYears.forEach(y => {
         for (let mi = 0; mi < 12; mi++) {
-          const a = parseAYNum(y.actA?.[mi]) + parseAYNum(y.actB?.[mi]);
-          const e = parseAYNum(y.estA?.[mi]) + parseAYNum(y.estB?.[mi]);
+          const a = (parseAYNum(y.actA?.[mi]) + parseAYNum(y.actB?.[mi])) || parseAYNum(y.act?.[mi]);
+          const e = (parseAYNum(y.estA?.[mi]) + parseAYNum(y.estB?.[mi])) || parseAYNum(y.est?.[mi]);
           const v = a > 0 ? a : e;
           if (v > 0) mapByMonth[y.year + '-' + mi] = v;
         }
@@ -5189,12 +5203,13 @@
 
       let hit70 = curLtv <= 70 ? 'Redan ≤ 70%' : null;
       let hit50 = curLtv <= 50 ? 'Redan ≤ 50%' : null;
-      let bal = totalLoan;
-      const fallbackMth = Math.max(amortMth, totalLoan * (avgAmortPct || 1) / 100 / 12);
+      let bal = currentLoan;
+      const fallbackMth = Math.max(amortMth, currentLoan * (avgAmortPct || 1) / 100 / 12);
       for (let yi = 0; yi < 50 && (!hit70 || !hit50 || ltvTargets.some(t => !hitTarget[t])); yi++) {
         const yr = startYear + yi;
         const pVal = getTotalEffectivePropertyValue(bolaan, yr);
-        for (let mi = 0; mi < 12; mi++) {
+        const startMi = yi === 0 ? nowMonth + 1 : 0;
+        for (let mi = startMi; mi < 12; mi++) {
           const step = mapByMonth[yr + '-' + mi] !== undefined ? mapByMonth[yr + '-' + mi] : fallbackMth;
           bal = Math.max(0, bal - step);
           const ltv = pVal > 0 ? bal / pVal * 100 : 0;
@@ -5209,7 +5224,7 @@
       const fmtKr = v => Math.round(v).toLocaleString('sv-SE') + ' kr';
       const stepCardsHtml = ltvTargets.map(t => {
         const targetLoan = totalPropVal * t / 100;
-        const needAmort = Math.max(0, totalLoan - targetLoan);
+        const needAmort = Math.max(0, currentLoan - targetLoan);
         const col = t <= 50 ? '#16a34a' : t <= 70 ? '#b45309' : 'var(--accent2)';
         const dateNote = hitTarget[t] ? (' · ca ' + hitTarget[t]) : '';
         return '<div class="analys-kpi-card">' +
@@ -5221,9 +5236,9 @@
 
       grid.innerHTML =
         '<div class="analys-kpi-card">' +
-          '<div class="analys-kpi-label">Nuvarande LTV</div>' +
+          '<div class="analys-kpi-label">Nuvarande LTV (utfall)</div>' +
           '<div class="analys-kpi-val" style="color:' + ltvCol + ';">' + curLtv.toFixed(1) + '%</div>' +
-          '<div class="analys-kpi-sub">' + fmtKr(totalLoan) + ' / ' + fmtKr(totalPropVal) + '</div>' +
+          '<div class="analys-kpi-sub">' + fmtKr(currentLoan) + ' / ' + fmtKr(totalPropVal) + '</div>' +
         '</div>' +
         '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Månadskostnad nu</div>' +
