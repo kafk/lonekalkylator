@@ -5179,11 +5179,19 @@
         }
       });
 
+      let firstStep = Math.floor(curLtv / 5) * 5;
+      if (curLtv - firstStep < 1) firstStep -= 5;
+      const ltvTargets = [];
+      for (let t = firstStep; t >= 5 && ltvTargets.length < 4; t -= 5) {
+        ltvTargets.push(t);
+      }
+      const hitTarget = {};
+
       let hit70 = curLtv <= 70 ? 'Redan ≤ 70%' : null;
       let hit50 = curLtv <= 50 ? 'Redan ≤ 50%' : null;
       let bal = totalLoan;
       const fallbackMth = Math.max(amortMth, totalLoan * (avgAmortPct || 1) / 100 / 12);
-      for (let yi = 0; yi < 50 && (!hit70 || !hit50); yi++) {
+      for (let yi = 0; yi < 50 && (!hit70 || !hit50 || ltvTargets.some(t => !hitTarget[t])); yi++) {
         const yr = startYear + yi;
         const pVal = getTotalEffectivePropertyValue(bolaan, yr);
         for (let mi = 0; mi < 12; mi++) {
@@ -5192,10 +5200,25 @@
           const ltv = pVal > 0 ? bal / pVal * 100 : 0;
           if (!hit70 && ltv <= 70) hit70 = M_NAMES[mi] + ' ' + yr;
           if (!hit50 && ltv <= 50) hit50 = M_NAMES[mi] + ' ' + yr;
+          ltvTargets.forEach(t => {
+            if (!hitTarget[t] && ltv <= t) hitTarget[t] = M_NAMES[mi] + ' ' + yr;
+          });
         }
       }
 
       const fmtKr = v => Math.round(v).toLocaleString('sv-SE') + ' kr';
+      const stepCardsHtml = ltvTargets.map(t => {
+        const targetLoan = totalPropVal * t / 100;
+        const needAmort = Math.max(0, totalLoan - targetLoan);
+        const col = t <= 50 ? '#16a34a' : t <= 70 ? '#b45309' : 'var(--accent2)';
+        const dateNote = hitTarget[t] ? (' · ca ' + hitTarget[t]) : '';
+        return '<div class="analys-kpi-card">' +
+          '<div class="analys-kpi-label">Amortera till ' + t + '% LTV</div>' +
+          '<div class="analys-kpi-val" style="color:' + col + ';">' + fmtKr(needAmort) + '</div>' +
+          '<div class="analys-kpi-sub">Målskuld ' + fmtKr(targetLoan) + dateNote + '</div>' +
+        '</div>';
+      }).join('');
+
       grid.innerHTML =
         '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Nuvarande LTV</div>' +
@@ -5216,7 +5239,8 @@
           '<div class="analys-kpi-label">Når 50% LTV</div>' +
           '<div class="analys-kpi-val" style="color:#16a34a;">' + (hit50 || '> 50 år') + '</div>' +
           '<div class="analys-kpi-sub">Amorteringsfritt (0% krav)</div>' +
-        '</div>';
+        '</div>' +
+        stepCardsHtml;
     }
 
     function renderAnalysYears() {
