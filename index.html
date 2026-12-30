@@ -5167,31 +5167,43 @@
       const curLtv = currentLoan / totalPropVal * 100;
       const ltvCol = curLtv <= 50 ? '#16a34a' : curLtv <= 70 ? '#b45309' : '#dc2626';
       const intMth = currentLoan * avgRate / 100 / 12;
-      const curYrObj = analysYears.find(y => y.year === startYear);
-      let amortMth = currentLoan * avgAmortPct / 100 / 12;
-      if (curYrObj) {
-        let sum = 0, cnt = 0;
-        for (let mi = 0; mi < 12; mi++) {
-          const a = parseAYNum(curYrObj.actA?.[mi]) + parseAYNum(curYrObj.actB?.[mi]);
-          const e = parseAYNum(curYrObj.estA?.[mi]) + parseAYNum(curYrObj.estB?.[mi]);
-          const v = a > 0 ? a : e;
-          if (v > 0) { sum += v; cnt++; }
-        }
-        if (cnt > 0) amortMth = sum / cnt;
-      }
-      const totalMth = intMth + amortMth;
 
-      // Project future months (after current month) using hybrid actual/est, falling back to avg monthly amort
+      // Build strict Utfall (actual) monthly lookup + determine ongoing monthly Utfall pace
       const M_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Maj', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dec'];
-      const mapByMonth = {};
-      analysYears.forEach(y => {
+      const actByMonth = {};
+      const sortedYearsAsc = [...analysYears].sort((a, b) => a.year - b.year);
+      let lastYrActValues = [];
+      let curYrActValues = [];
+      sortedYearsAsc.forEach(y => {
+        const yrVals = [];
         for (let mi = 0; mi < 12; mi++) {
           const a = (parseAYNum(y.actA?.[mi]) + parseAYNum(y.actB?.[mi])) || parseAYNum(y.act?.[mi]);
-          const e = (parseAYNum(y.estA?.[mi]) + parseAYNum(y.estB?.[mi])) || parseAYNum(y.est?.[mi]);
-          const v = a > 0 ? a : e;
-          if (v > 0) mapByMonth[y.year + '-' + mi] = v;
+          if (a > 0) {
+            actByMonth[y.year + '-' + mi] = a;
+            yrVals.push(a);
+          }
         }
+        if (yrVals.length > 0) lastYrActValues = yrVals;
+        if (y.year === startYear) curYrActValues = yrVals;
       });
+
+      const medianOf = arr => {
+        if (!arr || arr.length === 0) return 0;
+        const s = [...arr].sort((a, b) => a - b);
+        const mid = Math.floor(s.length / 2);
+        return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+      };
+
+      // Use median of current year's actuals (avoids skewing monthly cost with one-off lump sums)
+      const amortMth = curYrActValues.length > 0
+        ? medianOf(curYrActValues)
+        : (currentLoan * avgAmortPct / 100 / 12);
+      const totalMth = intMth + amortMth;
+
+      // Ongoing fallback pace after the last entered Utfall year: median of latest Utfall year
+      const fallbackMth = lastYrActValues.length > 0
+        ? medianOf(lastYrActValues)
+        : Math.max(amortMth, currentLoan * (avgAmortPct || 1) / 100 / 12);
 
       let firstStep = Math.floor(curLtv / 5) * 5;
       if (curLtv - firstStep < 1) firstStep -= 5;
@@ -5200,24 +5212,33 @@
         ltvTargets.push(t);
       }
       const hitTarget = {};
+      const hitTargetReval = {};
 
       let hit70 = curLtv <= 70 ? 'Redan ≤ 70%' : null;
       let hit50 = curLtv <= 50 ? 'Redan ≤ 50%' : null;
+      let hit70Reval = false;
+      let hit50Reval = false;
       let bal = currentLoan;
-      const fallbackMth = Math.max(amortMth, currentLoan * (avgAmortPct || 1) / 100 / 12);
+      let prevPVal = totalPropVal;
+
       for (let yi = 0; yi < 50 && (!hit70 || !hit50 || ltvTargets.some(t => !hitTarget[t])); yi++) {
         const yr = startYear + yi;
         const pVal = getTotalEffectivePropertyValue(bolaan, yr);
         const startMi = yi === 0 ? nowMonth + 1 : 0;
         for (let mi = startMi; mi < 12; mi++) {
-          const step = mapByMonth[yr + '-' + mi] !== undefined ? mapByMonth[yr + '-' + mi] : fallbackMth;
+          const isRevalMonth = (mi === 0 && pVal > prevPVal);
+          const step = actByMonth[yr + '-' + mi] !== undefined ? actByMonth[yr + '-' + mi] : fallbackMth;
           bal = Math.max(0, bal - step);
           const ltv = pVal > 0 ? bal / pVal * 100 : 0;
-          if (!hit70 && ltv <= 70) hit70 = M_NAMES[mi] + ' ' + yr;
-          if (!hit50 && ltv <= 50) hit50 = M_NAMES[mi] + ' ' + yr;
+          if (!hit70 && ltv <= 70) { hit70 = M_NAMES[mi] + ' ' + yr; hit70Reval = isRevalMonth; }
+          if (!hit50 && ltv <= 50) { hit50 = M_NAMES[mi] + ' ' + yr; hit50Reval = isRevalMonth; }
           ltvTargets.forEach(t => {
-            if (!hitTarget[t] && ltv <= t) hitTarget[t] = M_NAMES[mi] + ' ' + yr;
+            if (!hitTarget[t] && ltv <= t) {
+              hitTarget[t] = M_NAMES[mi] + ' ' + yr;
+              hitTargetReval[t] = isRevalMonth;
+            }
           });
+          prevPVal = pVal;
         }
       }
 
@@ -5226,7 +5247,9 @@
         const targetLoan = totalPropVal * t / 100;
         const needAmort = Math.max(0, currentLoan - targetLoan);
         const col = t <= 50 ? '#16a34a' : t <= 70 ? '#b45309' : 'var(--accent2)';
-        const dateNote = hitTarget[t] ? (' · ca ' + hitTarget[t]) : '';
+        const dateNote = hitTarget[t]
+          ? (' · ' + hitTarget[t] + (hitTargetReval[t] ? ' ★ nyvärdering' : ' (utfall)'))
+          : '';
         return '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Amortera till ' + t + '% LTV</div>' +
           '<div class="analys-kpi-val" style="color:' + col + ';">' + fmtKr(needAmort) + '</div>' +
@@ -5246,14 +5269,14 @@
           '<div class="analys-kpi-sub">Ränta ' + fmtKr(intMth) + ' · Amort ' + fmtKr(amortMth) + '</div>' +
         '</div>' +
         '<div class="analys-kpi-card">' +
-          '<div class="analys-kpi-label">Når 70% LTV</div>' +
+          '<div class="analys-kpi-label">Når 70% LTV (utfall)</div>' +
           '<div class="analys-kpi-val" style="color:#b45309;">' + (hit70 || '> 50 år') + '</div>' +
-          '<div class="analys-kpi-sub">Amorteringskrav sänks till 1%</div>' +
+          '<div class="analys-kpi-sub">' + (hit70Reval ? '★ Via 5-års nyvärdering · 1% krav' : 'Amorteringskrav sänks till 1%') + '</div>' +
         '</div>' +
         '<div class="analys-kpi-card">' +
-          '<div class="analys-kpi-label">Når 50% LTV</div>' +
+          '<div class="analys-kpi-label">Når 50% LTV (utfall)</div>' +
           '<div class="analys-kpi-val" style="color:#16a34a;">' + (hit50 || '> 50 år') + '</div>' +
-          '<div class="analys-kpi-sub">Amorteringsfritt (0% krav)</div>' +
+          '<div class="analys-kpi-sub">' + (hit50Reval ? '★ Via 5-års nyvärdering · 0% krav' : 'Amorteringsfritt (0% krav)') + '</div>' +
         '</div>' +
         stepCardsHtml;
     }
