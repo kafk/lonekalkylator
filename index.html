@@ -5243,7 +5243,7 @@
         const col = t <= 50 ? '#16a34a' : t <= 70 ? '#b45309' : 'var(--accent2)';
         const dateNote = hitTarget[t] ? (' · ' + hitTarget[t]) : '';
         const deltaNote = idx === 0
-          ? '<div class="analys-kpi-sub" style="opacity:.85;">Varje 5%-steg = ' + fmtKr(step5Kr) + '</div>'
+          ? ''
           : '<div class="analys-kpi-sub" style="opacity:.85;">+' + fmtKr(step5Kr) + ' från ' + (t + 5) + '%</div>';
         return '<div class="analys-kpi-card">' +
           '<div class="analys-kpi-label">Amortera till ' + t + '% LTV</div>' +
